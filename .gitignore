@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.log
+
+# Launch-video build artifacts (the video itself is on YouTube)
+brag-output/**/*.mp4
+brag-output/**/*.wav
+brag-output/work/node_modules/
+brag-output/work/frames_test/
+brag-output/work/stills/
+brag-output/work/events_prev.json

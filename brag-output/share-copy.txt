@@ -1,0 +1,3 @@
+TERRAVUE is our Smart India Hackathon 2026 entry for ISRO's DepthWizard problem statement. It takes a single optical satellite image, runs it through an 8-stage pipeline to estimate a digital surface model (DSM), and renders the result as an interactive 3D terrain. The terrain has slope, uncertainty and contour layers, plus flood, rainfall, wildfire and landslide simulations. The video shows the prototype on two scenes: a Himalayan valley and a forest river basin.
+
+Team SynapSixx · SIH 2026
