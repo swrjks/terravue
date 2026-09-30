@@ -85,7 +85,10 @@ terravue/
 │   ├── noise.js        # Seeded noise for synthetic terrain
 │   ├── icons.js        # Lucide icon setup
 │   └── style.css
-├── brag-output/        # Scripts used to render the launch video
+├── brag-output/        # Launch video (brag.mp4) and the scripts that render it
+├── dist/               # Prebuilt static site
+├── sih-materials/      # SIH submission: pitch decks, LLD and architecture diagrams,
+│                       # solution write-up, problem statement, UI mockups, references
 └── docs/preview.jpg
 ```
 

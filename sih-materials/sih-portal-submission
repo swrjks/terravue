@@ -1,0 +1,128 @@
+TERRAVUE: Single-View RGB to Metric DSM and Immersive 3D Flythrough
+
+Accurate Digital Surface Models (DSMs) normally require stereo pairs, LiDAR or InSAR, which are costly and not always available. Monocular depth models can work from a single image, but they are trained on ground-level photographs, predict only relative depth, and do not produce metric heights on overhead satellite imagery.
+
+We propose DepthWizard, an end-to-end, fully offline software suite that converts a single optical RGB image into an elevation model and an interactive 3D flythrough. For georeferenced GeoTIFF input it produces an absolute DSM in metres; for PNG, JPG or TIFF without coordinates it produces a clearly labelled relative DSM.
+
+Our approach has three parts. First, a Depth Anything V2 backbone is fine-tuned on the GAMUS dataset (LiDAR-derived height above ground) and on additional forest, hill and off-nadir data, so it predicts metric object heights directly, working at 0.6 m resolution to match Cartosat-2S imagery. Second, a DEM-exact fusion module takes terrain (low frequencies) from a 30 m DEM (SRTM, Copernicus, CartoDEM or AW3D30) and structure (buildings, trees) from the network, then enforces that the DSM averaged over each DEM cell equals the DEM, so heights match the DEM as required. Optional ground control points refine the result interactively. Third, a Three.js visualization platform drapes the original image on the terrain with exact registration and supports walk, fly and orbit navigation, height probing, slope and profile analysis, and live validation against any reference DSM.
+
+Accuracy is validated with RMSE, MAE and correlation against LiDAR for urban, sparse, hilly and forested test regions, and against independent DEMs over Indian scenes. The software runs as a one-click local application with no internet connection, so imagery never leaves the user's machine.
+
+1. PROBLEM UNDERSTANDING
+
+Digital Elevation Models and Digital Surface Models support urban planning, disaster management and terrain analysis. Producing them usually needs stereo imagery, LiDAR or InSAR, which are expensive, sensor-dependent and slow to process. A single optical image is far easier to obtain, and large archives of single-view imagery already exist.
+
+Recent monocular depth models (such as Depth Anything) extract strong geometric cues from one image, but three problems stop them from being used directly on satellite imagery:
+- Domain gap: they are trained on ground-level photographs and misread top-down geometry such as roofs, shadows and tree crowns.
+- No absolute scale: they predict relative depth, not heights in metres.
+- Terrain versus objects: a single top-down image says little about large-scale terrain relief, so fitting one global scale to a DEM fails in hilly areas and becomes unstable in flat areas.
+
+The expected solution must also turn the elevation map into a navigable 3D environment, deploy as a standalone application, and let users validate heights against reference data.
+
+We designed around the organisers' published clarifications: final evaluation uses Cartosat-2S RGB imagery at 0.6 m; GeoTIFF outputs are compared as absolute DSMs against SRTM or Copernicus, so heights must match DEM heights; no reference data is supplied; and a locally hosted web application counts as standalone deployment.
+
+2. PROPOSED SOLUTION
+
+DepthWizard is an integrated suite with two modules.
+
+(a) Elevation Estimation Module
+Input: PNG, JPG, TIFF or GeoTIFF optical imagery.
+Output: an absolute DSM as a Cloud-Optimized GeoTIFF (georeferenced input), or a relative DSM (non-georeferenced input), plus an uncertainty map and a processing report.
+
+Step 1 - Ingestion: reads the image, its coordinate system and pixel size; resamples to the model's 0.6 m working resolution; handles 16-bit data, no-data areas and band order.
+
+Step 2 - Height network: a Depth Anything V2 model (DINOv2 encoder with DPT decoder) whose output head is replaced to predict metric height above ground. It is fine-tuned on GAMUS, the organiser-recommended dataset of RGB images paired with LiDAR-derived normalised DSMs, and supplemented with open LiDAR data for forest, mountain and sparse landscapes and with off-nadir satellite imagery. An auxiliary head predicts land-cover classes (ground, vegetation, building, water, road, tree). Large scenes are processed in overlapping tiles blended with smooth weights so no seams appear. Test-time augmentation (rotations and flips) gives a more stable prediction and a per-pixel uncertainty map.
+
+Step 3 - Refinement: an image-guided filter sharpens building edges, and building roofs are regularised to flat or single-plane surfaces using the predicted building masks. This improves building-height accuracy and makes structures look realistic in 3D.
+
+Step 4 - Scale calibration (georeferenced input):
+- DEM-exact fusion: the final DSM takes its large-scale terrain from a 30 m DEM and its fine structure from the network. An iterative correction then guarantees that the DSM averaged over each DEM cell equals the DEM, within a tolerance that is checked and reported for every scene. This directly satisfies the requirement that heights match DEM heights.
+- Multiple DEM sources are supported: SRTM, Copernicus GLO-30, ISRO's CartoDEM, ALOS AW3D30, or any DEM supplied by the user. Voids are filled from alternative sources, and the vertical datum is recorded in the output.
+- Ground control points: users can import points or click on the 3D terrain and enter known elevations. The DSM recalibrates in seconds from a cached prediction, with residuals and leave-one-out error shown so the user can judge reliability.
+- Semantic priors: land-cover masks keep water flat and flag implausible heights.
+
+Step 5 - Relative DSM (non-georeferenced input): the same network output, normalised and clearly labelled as relative, with adjustable vertical exaggeration in the viewer.
+
+(b) Interactive Visualization Platform
+Built with React and Three.js and served locally.
+- Terrain rendered from a streamed tile pyramid with level-of-detail control, so large scenes stay smooth.
+- The original image is draped on the terrain using the same pixel grid as the height map, giving exact registration.
+- Navigation: first-person walk (terrain-following at eye height), free flight, orbit, click-to-teleport, minimap and saved viewpoints.
+- Analysis tools: height probe (surface, ground and object height with uncertainty), distance and height-difference measurement, slope overlay, elevation profiles, contours, hillshade and line-of-sight.
+- Validation panel: upload any reference DSM, DEM or point file to get RMSE, MAE, bias and correlation, an error heat map on the terrain, a scatter plot, swipe comparison and profile comparison.
+- Exports: DSM GeoTIFF, relative DSM, uncertainty map, 3D mesh (GLB) and a JSON report.
+
+3. VALIDATION PLAN
+
+Test sets are frozen before training and never used for tuning:
+- Urban object heights: GAMUS official test split against LiDAR.
+- Sparse, hilly and forested landscapes: held-out open LiDAR regions.
+- Off-nadir robustness: held-out off-nadir satellite scenes.
+- Indian scenes across city, forest, hill, plateau, coastal and desert terrain, compared against SRTM and Copernicus in the same way the organisers will score.
+
+Metrics: RMSE, MAE, Pearson correlation, bias, unbiased RMSE, NMAD, and separate building-height and ground errors, each reported per landscape type with 95 percent confidence intervals.
+
+Independence check: we fuse with one DEM and evaluate against a different, independently produced DEM. This shows the fusion adds no error at DEM scale, while accuracy below 30 m is measured separately against LiDAR.
+
+An ablation study reports the contribution of each component: fine-tuning, DEM fusion, block-mean correction, test-time augmentation, edge refinement, roof regularisation and ground control points.
+
+4. TECHNOLOGY STACK
+
+Machine learning: PyTorch for training; Depth Anything V2 (Small, Apache-2.0) as the backbone; ONNX Runtime for inference on NVIDIA, other GPUs or CPU.
+Geospatial: rasterio and GDAL, pyproj, NumPy, SciPy, OpenCV.
+Backend: FastAPI with job queue, progress streaming and cached predictions.
+Frontend: React, TypeScript, Three.js (React Three Fiber) with custom terrain shaders.
+Deployment: a portable one-click offline application (bundled Python server with pre-built interface), plus a Docker image.
+
+5. DEPLOYMENT AND DATA SECURITY
+
+The application starts with one click and needs no internet connection, and no Python, Node or CUDA installation. It runs on GPU or CPU. The server listens only on the local machine and makes no external network calls, so sensitive imagery never leaves the user's computer. It will be tested on clean Windows and Linux machines with the network disabled.
+
+6. NOVELTY
+
+- A metric-height network adapted to satellite imagery at Cartosat resolution, instead of relative depth from a ground-level model.
+- DEM-exact fusion with a verifiable guarantee that heights match the reference DEM at DEM scale, while keeping sub-30 m building and tree detail.
+- Validation without Indian LiDAR, by cross-checking against independent DEMs.
+- Interactive ground-control-point calibration and live validation inside the 3D viewer.
+- Fully offline operation with support for ISRO's CartoDEM.
+
+7. FEASIBILITY AND RISKS
+
+All components use open, established libraries and openly licensed data. The pipeline is built in stages: a working baseline first, then fine-tuning, calibration refinements and visual polish, so a complete working system exists at every stage.
+Main risks and mitigations:
+- Training data is mostly from outside India: GAMUS and supplements are resampled to 0.6 m, Cartosat-style image augmentation is used, terrain comes from the DEM, and uncertainty is displayed.
+- Off-nadir viewing geometry: off-nadir training data is included, and building lean is documented as a limit of single-view imagery.
+- Vertical datum differences: the datum is recorded in the output, conversion is built in, and results are reported with and without bias.
+- Deployment failures: packaging is tested early and on clean machines, and a Docker image is provided as an alternative.
+
+8. IMPACT
+
+- Low-cost 3D elevation from single images, including existing archives with no stereo partner.
+- Rapid assessment for disaster response, such as damaged structures, landslide areas and flood-prone terrain.
+- Building-height and slope information for urban planning and terrain analysis.
+- An intuitive 3D interface usable by non-specialists, working entirely offline.
+
+9. PRELIMINARY WORK
+[Add your measured result here, e.g. pretrained vs fine-tuned height error on a GAMUS test tile, and a screenshot of the 3D viewer. Delete this line if you have none yet.]
+
+10. REFERENCES
+- Organiser repository and FAQ: github.com/IMG-PROCESS-SAC/SIH-DepthWizard-2026
+- GAMUS dataset: Xiong et al., arXiv:2305.14914; huggingface.co/datasets/earthflow/GAMUS
+- Depth Anything V2 (Yang et al., 2024)
+- DEM sources: SRTM, Copernicus GLO-30, CartoDEM (Bhuvan), ALOS AW3D30
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
